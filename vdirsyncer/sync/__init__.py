@@ -32,6 +32,13 @@ from .status import SubStatus
 
 sync_logger = logging.getLogger(__name__)
 
+def batched(iterable, n):
+    """Split iterable into iterators if size of n."""
+    if n < 1:
+        raise ValueError('n must be at least 1')
+    it = iter(iterable)
+    while batch := tuple(itertools.islice(it, n)):
+        yield batch
 
 class _StorageInfo:
     """A wrapper class that holds prefetched items, the status and other
@@ -64,13 +71,14 @@ class _StorageInfo:
                 # Metadata is completely identical
                 _store_props(ident, meta)
 
-        # Prefetch items
+        # Prefetch items in batches of 20
         if prefetch:
-            async for href, item, etag in self.storage.get_multi(prefetch):
-                _store_props(
-                    item.ident,
-                    ItemMetadata(href=href, hash=item.hash, etag=etag),
-                )
+            for batch in batched(prefetch, 20):
+                async for href, item, etag in self.storage.get_multi(batch):
+                    _store_props(
+                        item.ident,
+                        ItemMetadata(href=href, hash=item.hash, etag=etag),
+                    )
                 self.set_item_cache(item.ident, item)
 
         return storage_nonempty
